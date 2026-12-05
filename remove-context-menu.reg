@@ -1,0 +1,5 @@
+Windows Registry Editor Version 5.00
+
+; Removes the "Run without Admin" context menu entry added by add-context-menu.reg
+
+[-HKEY_CLASSES_ROOT\exefile\shell\RunWithoutAdmin]

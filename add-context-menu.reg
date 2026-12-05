@@ -1,0 +1,13 @@
+Windows Registry Editor Version 5.00
+
+; Adds "Run without Admin" to the right-click menu of .exe files.
+; Before importing, replace C:\\Tools\\admin-bypass.bat below with the
+; actual full path to where you saved admin-bypass.bat on your system.
+; Note: backslashes must be doubled (\\) in .reg files.
+
+[HKEY_CLASSES_ROOT\exefile\shell\RunWithoutAdmin]
+@="Run without Admin"
+"Icon"="shell32.dll,-16"
+
+[HKEY_CLASSES_ROOT\exefile\shell\RunWithoutAdmin\command]
+@="\"C:\\Tools\\admin-bypass.bat\" \"%1\""
