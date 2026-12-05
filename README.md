@@ -1,12 +1,13 @@
 # Admin Bypass (RunAsInvoker Launcher)
 
-A single-line Windows batch script that launches any program **without** triggering its built-in "Run as administrator" request — forcing it to start with standard (non-elevated) user privileges instead of the elevated ones it asks for.
+A small Windows batch script that launches any program **without** triggering its built-in "Run as administrator" request — forcing it to start with standard (non-elevated) user privileges instead of the elevated ones it asks for.
 
 ```bat
-cmd /min /C "set __COMPAT_LAYER=RUNASINVOKER && start "" %1"
+set "__COMPAT_LAYER=RUNASINVOKER"
+start "" /min "%~1" %2 %3 %4 %5 %6 %7 %8 %9
 ```
 
-That's the entire tool. No installer, no dependencies, no background service — just one command that you can read, audit, and understand in ten seconds.
+(plus a few lines of input validation and optional logging — see [Line-by-line breakdown](#line-by-line-breakdown)). No installer, no dependencies, no background service, no network access — a script you can read and audit end-to-end in under a minute. An optional right-click context-menu entry and run-logging are also included — see [Usage](#usage).
 
 ---
 
@@ -21,6 +22,8 @@ That's the entire tool. No installer, no dependencies, no background service —
   - [Drag and drop](#option-1--drag-and-drop)
   - [Command line](#option-2--command-line)
   - [Shortcut / pinned launcher](#option-3--shortcut--pinned-launcher)
+  - [Right-click context menu](#option-4--right-click-context-menu-run-without-admin)
+  - [Logging](#logging-optional)
   - [Passing arguments to the target program](#passing-arguments-to-the-target-program)
 - [Why use this?](#why-use-this)
 - [How Windows elevation normally works](#how-windows-elevation-normally-works)
@@ -53,18 +56,46 @@ The script sets this shim via the `__COMPAT_LAYER` environment variable, scoped 
 
 ## Line-by-line breakdown
 
+This is the full current script (`admin-bypass.bat`):
+
 ```bat
-cmd /min /C "set __COMPAT_LAYER=RUNASINVOKER && start "" %1"
+@echo off
+setlocal
+
+if "%~1"=="" (
+    echo Usage: %~nx0 "C:\Path\To\Program.exe" [arguments...]
+    echo.
+    echo Drag and drop an .exe onto this script, or pass its path as an argument.
+    pause
+    exit /b 1
+)
+
+if not exist "%~1" (
+    echo Error: "%~1" was not found.
+    pause
+    exit /b 1
+)
+
+set "LOG=0"
+if "%LOG%"=="1" (
+    echo %date% %time% - Launched "%~1" %2 %3 %4 %5 %6 %7 %8 %9 >> "%~dp0admin-bypass.log"
+)
+
+set "__COMPAT_LAYER=RUNASINVOKER"
+start "" /min "%~1" %2 %3 %4 %5 %6 %7 %8 %9
+
+endlocal
 ```
 
 | Part | Meaning |
 |---|---|
-| `cmd` | Spawns a new Command Prompt instance. |
-| `/min` | Starts that Command Prompt minimized, so no console window flashes on screen. |
-| `/C "..."` | Runs the given command string, then **closes** the cmd window automatically (as opposed to `/K`, which would keep it open). |
-| `set __COMPAT_LAYER=RUNASINVOKER` | Sets the compatibility-layer environment variable for this cmd session only. This is the actual "bypass" — it does not persist system-wide or in the registry. |
-| `&&` | Only run the next command if the previous one succeeded. |
-| `start "" %1` | Launches the program. The empty `""` is the window-title argument that `start` expects first (so that a path containing spaces in `%1` isn't mistaken for the title). `%1` is the first argument passed to the `.bat` file — i.e., the program you want to run. |
+| `@echo off` / `setlocal` | Hides the echoed commands, and scopes any variables set below (like `__COMPAT_LAYER`) to this script's run only, so nothing leaks into your permanent environment. |
+| `if "%~1"=="" (...)` | If no argument was given, prints a usage message and exits instead of silently doing nothing. `%~1` strips any surrounding quotes from the first argument. |
+| `if not exist "%~1" (...)` | Checks the given path actually exists before trying to launch it, and reports a clear error if not. |
+| `set "LOG=0"` / `if "%LOG%"=="1" (...)` | Optional run logging — flip `LOG` to `1` to append a timestamped line (program + arguments) to `admin-bypass.log` next to the script. Off by default. |
+| `set "__COMPAT_LAYER=RUNASINVOKER"` | Sets the compatibility-layer environment variable for this session only. This is the actual "bypass" — it does not persist system-wide or in the registry, and disappears once the script's `setlocal` scope ends. |
+| `start "" /min "%~1" %2 %3 ... %9` | Launches the target program minimized. The empty `""` is the window-title argument `start` expects first (so a path with spaces in it isn't mistaken for a title). `%~1` is the program path; `%2`-`%9` forward any further arguments through to it. |
+| `endlocal` | Closes the scoped environment, confirming `__COMPAT_LAYER` doesn't persist beyond this run. |
 
 ## What this is *not*
 
@@ -108,6 +139,26 @@ or, more simply, point the shortcut's target at the batch file with the program 
 C:\Tools\admin-bypass.bat "C:\Path\To\YourProgram.exe"
 ```
 You can then pin this shortcut to the Start Menu or Taskbar like any normal app launcher.
+
+### Option 4 — Right-click context menu ("Run without Admin")
+For the fastest workflow, you can add a right-click entry on every `.exe` file:
+
+1. Open `add-context-menu.reg` in a text editor and replace `C:\Tools\admin-bypass.bat` with the actual full path to where you saved `admin-bypass.bat` (keep the double backslashes `\\`).
+2. Double-click `add-context-menu.reg` and confirm the prompt to merge it into the registry. (This only writes under `HKEY_CLASSES_ROOT\exefile`, which does not require admin rights to edit for the current user context in most setups — if your system does prompt for elevation, that's normal for a one-time registry edit, not something this tool itself needs going forward.)
+3. Right-click any `.exe` → **Run without Admin**.
+
+To remove the entry later, double-click `remove-context-menu.reg`.
+
+### Logging (optional)
+`admin-bypass.bat` includes an optional logging switch. Open the script and change:
+```bat
+set "LOG=0"
+```
+to
+```bat
+set "LOG=1"
+```
+Every launch will then append a timestamped line to `admin-bypass.log` next to the script, recording which program (and arguments) were started — useful if you use the context-menu entry a lot and want a history of what you've run.
 
 ### Passing arguments to the target program
 If you need to pass command-line arguments through to the program itself, extend the script to forward all arguments instead of just `%1`:
